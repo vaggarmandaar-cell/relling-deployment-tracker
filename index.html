@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relling Deployment Tracker</title>
+<style>
+:root{
+  --bg:#fff; --panel:#fff; --ink:#000; --muted:#555; --line:#bbb; --edge:#000;
+  --brand:#000; --brand-ink:#fff; --soft:#000;
+  --ok:#000; --okbg:#fff; --warn:#000; --warnbg:#e6e6e6;
+  --bad:#fff; --badbg:#000; --info:#000; --infobg:#fff; --neutralbg:#f2f2f2;
+  --radius:8px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+a{color:var(--ink);font-weight:600}
+
+/* login */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.login-card{background:var(--panel);border:2px solid var(--edge);border-radius:14px;padding:28px;width:100%;max-width:400px}
+.login-card h1{margin:0 0 4px;font-size:22px}
+.login-card p{margin:0 0 18px;color:var(--muted)}
+.login-card .demo{margin-top:16px;font-size:13px;color:var(--muted);background:var(--neutralbg);padding:10px 12px;border-radius:8px}
+.login-card .demo code{font-family:ui-monospace,Menlo,monospace}
+
+/* form controls */
+label.f{display:block;margin-bottom:12px;font-weight:600;font-size:13px}
+label.f .req{color:var(--bad)}
+.f input,.f select,.f textarea{display:block;width:100%;margin-top:4px;padding:10px 11px;border:1.5px solid var(--edge);border-radius:8px;background:#fff;font-weight:400;font-size:16px}
+.f input:focus,.f select:focus,.f textarea:focus,.search:focus{outline:3px solid #000;outline-offset:2px}
+.f.invalid input,.f.invalid select,.f.invalid textarea{border-width:3px}
+.err{color:#000;font-size:13px;font-weight:700;margin-top:3px;min-height:0}
+.err:not(:empty)::before{content:"✕ "}
+.banner-err{background:#000;color:#fff;padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:14px;font-weight:600}
+.btn{border:1.5px solid var(--edge);background:#fff;padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:700}
+.btn:hover{background:var(--neutralbg)}
+.btn.primary{background:#000;color:#fff}
+.btn.primary:hover{background:#333}
+.btn.danger{color:#000;border-style:dashed}
+.btn.small{padding:4px 10px;font-size:13px}
+.btn.block{width:100%}
+
+/* header */
+header.top{background:#000;color:#fff;padding:14px 16px}
+.top-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top-in h1{margin:0;font-size:20px}
+.top-in .tag{color:#ddd;font-size:14px;flex:1;min-width:220px}
+header.top .badge{background:#fff;color:#000;border-color:#fff}
+header.top .btn{background:#000;color:#fff;border-color:#fff}
+header.top .btn:hover{background:#333}
+main{max-width:1180px;margin:0 auto;padding:20px 16px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 8px;font-weight:600}
+
+/* stage rail */
+.rail{display:flex;align-items:stretch;gap:4px;margin-bottom:18px}
+.rail .arrow{align-self:center;font-weight:700;color:var(--muted)}
+.stage{flex:1;background:#fff;border:2px solid var(--edge);border-radius:var(--radius);padding:10px 4px;text-align:center;cursor:pointer;color:#000}
+.stage:hover{background:var(--neutralbg)}
+.stage.active{background:#000;color:#fff}
+.stage .n{font-size:28px;font-weight:800;line-height:1.1}
+.stage .l{font-size:14px;font-weight:700}
+.stage .i{font-size:11px;opacity:.7}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+.count{background:#fff;border:2px solid var(--edge);border-radius:var(--radius);padding:14px 16px;cursor:pointer;text-align:left;color:#000}
+.count:hover{background:var(--neutralbg)}
+.count .t{font-size:14px;font-weight:700}
+.count .big{font-size:38px;font-weight:800;line-height:1.1}
+.count .sub{font-size:14px;color:var(--muted)}
+
+/* tabs */
+.tabbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:3px solid #000;margin-bottom:18px;padding-bottom:12px}
+.tab{border:2px solid var(--edge);background:#fff;padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:700;color:#000}
+.tab.active{background:#000;color:#fff}
+.tab.active .badge{background:#fff;color:#000;border-color:#fff}
+.search{margin-left:auto;padding:10px 12px;border:1.5px solid var(--edge);border-radius:8px;background:#fff;min-width:220px;font-size:16px}
+.section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.section-head h2{margin:0;font-size:24px}
+.section-head .desc{color:var(--muted);flex:1;min-width:220px;font-size:15px}
+.filters{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;font-weight:700}
+.filters select{padding:8px 10px;border:1.5px solid var(--edge);border-radius:8px;background:#fff;font-size:15px}
+.chip{display:inline-flex;align-items:center;gap:8px;border:2px solid #000;padding:3px 6px 3px 12px;border-radius:99px;font-size:14px;font-weight:700}
+.rules{background:var(--neutralbg);border:2px solid var(--edge);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px;font-size:15px}
+.rules strong{display:block;margin-bottom:4px;font-size:16px}
+.rules ul{margin:4px 0 0 18px;padding:0}
+
+/* record cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+.rec{background:#fff;border:2px solid var(--edge);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:10px}
+.rec.late{border-width:5px}
+.rec .latebar{background:#000;color:#fff;margin:-16px -16px 0;padding:6px 16px;font-weight:800;letter-spacing:.06em;font-size:13px}
+.rec h3{margin:0;font-size:20px;line-height:1.25}
+.rec .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rec .lead{border-left:5px solid #000;padding:4px 0 4px 12px;font-size:16px}
+.rec .lead small{display:block;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.rec dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14.5px}
+.rec dt{color:var(--muted)}
+.rec dd{margin:0;word-break:break-word}
+.rec .actions{display:flex;gap:6px;margin-top:auto;padding-top:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line)}
+.rec .actions select{padding:5px 8px;border:1.5px solid var(--edge);border-radius:8px;background:#fff;font-size:14px}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:#fff;color:#000;border:1.5px solid #000}
+.b-ok{background:#fff;color:#000}
+.b-warn{background:#d9d9d9;color:#000}
+.b-bad{background:#000;color:#fff}
+.b-info{background:#fff;color:#000;border-style:dashed}
+.b-live{background:#000;color:#fff}
+.b-tag{border-color:var(--line);color:var(--muted);font-weight:600;font-size:12px}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.twocol>div{border-radius:8px;padding:10px 12px;font-size:14.5px;border:2px solid #000}
+.twocol .prob{background:#fff}
+.twocol .fixc{background:var(--neutralbg)}
+.twocol b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.empty{color:var(--muted);text-align:center;padding:30px;border:2px dashed var(--line);border-radius:var(--radius)}
+.prompt{color:var(--muted);font-style:italic}
+
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto;z-index:10}
+.modal{background:#fff;border-radius:14px;width:100%;max-width:560px;padding:22px;border:3px solid #000}
+.modal h2{margin:0 0 14px;font-size:18px}
+.modal .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+
+footer{max-width:1180px;margin:10px auto 30px;padding:16px;color:var(--muted);font-size:13.5px;border-top:3px solid #000}
+footer b{color:var(--ink)}
+
+@media (max-width:820px){
+  .rail{flex-wrap:wrap}.rail .stage{flex:1 1 22%}.rail .arrow{display:none}
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .search{margin-left:0;width:100%}
+  .grid{grid-template-columns:1fr}
+  .twocol{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+  <form class="login-card" id="loginForm" novalidate>
+    <h1>Relling Deployment Tracker</h1>
+    <p>One live view of every deployment, the parts behind it, the lessons from the last run, and the next shops to talk to.</p>
+    <div id="loginErr" class="banner-err hidden" role="alert"></div>
+    <label class="f" id="fEmail">Email
+      <input type="email" id="email" autocomplete="username">
+      <div class="err" id="eEmail"></div>
+    </label>
+    <label class="f" id="fPass">Password
+      <input type="password" id="password" autocomplete="current-password">
+      <div class="err" id="ePass"></div>
+    </label>
+    <button class="btn primary block" type="submit">Sign in</button>
+    <div class="demo">Prototype gate for the demo. Demo login: <code>demo@relling.demo</code> / <code>relling-demo</code>. Not connected to Relling accounts or single sign on. Do not use a real company password.</div>
+  </form>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="top-in">
+      <h1>Relling Deployment Tracker</h1>
+      <div class="tag">Track every robot cell from first call to production.</div>
+      <span id="who" class="badge"></span>
+      <button class="btn small" id="signout">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <div class="rail" id="rail"></div>
+    <div class="cards" id="countCards"></div>
+    <div class="tabbar">
+      <div id="tabs" style="display:contents"></div>
+      <input class="search" id="search" type="search" placeholder="Search this section">
+    </div>
+    <div id="section"></div>
+  </main>
+  <footer>
+    <b>Reference facts (Relling public material):</b> cell footprint about 2 by 2 m · payload 12.5 kg · reach 1.3 m · placement ±0.05 mm · install in 6 weeks or less vs. 6 to 12 months for a traditional integrator on site · 100% inspection on every part with cameras and probes that find the part, adjust in real time and verify each piece · a new part is a software reconfiguration, not a rebuild of the cell.<br>
+    <b>Honest limits:</b> prototype built from public material, not Relling's internal system. No real customer names, orders, suppliers or incidents. The example rows are the only real cases and are labeled. The login is a demo gate only.
+  </footer>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- constants ---------- */
+const STAGES = ["Scope","Pre-build","Configure","Qualify","Pilot","Production","Fleet"];
+const DEFAULT_CONFIG = "12.5 kg payload, 1.3 m reach, ±0.05 mm";
+const DEFAULT_INSTALL = "6 weeks or less from scope";
+const INDUSTRIES = ["Automotive","Aerospace","Electronics","Defense","Metals","Other"];
+const DEP_STATUS = ["On Track","At Risk","Blocked","Complete","Live"];
+const PART_STATUS = ["Ordered","In Transit","Received","Late"];
+const RETEST = ["Pass","Fail","Pending"];
+const OUT_STATUS = ["Not Contacted","Contacted","Scoping","Pilot"];
+const DEMO_EMAIL = "demo@relling.demo", DEMO_PASS = "relling-demo";
+const LS_AUTH = "relling.auth.v1", LS_DATA = "relling.data.v1";
+
+/* ---------- schemas ---------- */
+const SECTIONS = {
+  deployments:{
+    label:"Deployment Pipeline", add:"Add deployment",
+    desc:"Every customer's robot cell and where it stands. Tap a stage above to filter.",
+    searchKeys:["customer","industry","job","owner","next","notes","stage","status"],
+    fields:[
+      {k:"customer",l:"Customer / Shop",t:"text",req:1},
+      {k:"industry",l:"Industry",t:"select",o:INDUSTRIES,req:1,d:"Other"},
+      {k:"job",l:"Part / Job",t:"text",req:1,ph:"Edge deburring, weld grinding, surface sanding, polishing…"},
+      {k:"stage",l:"Stage",t:"select",o:STAGES,req:1,d:"Scope"},
+      {k:"config",l:"Cell Config",t:"text",d:DEFAULT_CONFIG},
+      {k:"orderDate",l:"Order Date",t:"date"},
+      {k:"shipDate",l:"Ship Date",t:"date"},
+      {k:"install",l:"Install Target",t:"text",d:DEFAULT_INSTALL},
+      {k:"owner",l:"Owner",t:"text",req:1},
+      {k:"status",l:"Status",t:"select",o:DEP_STATUS,req:1,d:"On Track"},
+      {k:"next",l:"Next Action",t:"text",req:1,ph:"The single next step"},
+      {k:"notes",l:"Blocker / Notes",t:"textarea"}
+    ]
+  },
+  parts:{
+    label:"Parts and Orders Log", add:"Add order",
+    desc:"Every part we ordered. Late orders have a thick border and a black bar.",
+    searchKeys:["item","supplier","customer","assignment","notes","status"],
+    fields:[
+      {k:"item",l:"Part / Item",t:"text",req:1},
+      {k:"supplier",l:"Supplier",t:"text",ph:"Who it was ordered from"},
+      {k:"customer",l:"Cell / Customer",t:"text"},
+      {k:"orderDate",l:"Order Date",t:"date"},
+      {k:"expected",l:"Expected Date",t:"date"},
+      {k:"received",l:"Received Date",t:"date"},
+      {k:"status",l:"Status",t:"select",o:PART_STATUS,req:1,d:"Ordered"},
+      {k:"assignment",l:"Cell Assignment",t:"text",ph:"e.g. Cell 1"},
+      {k:"notes",l:"Notes",t:"textarea"}
+    ]
+  },
+  edge:{
+    label:"Edge-Case Log", add:"Log edge case",
+    desc:"What went wrong, the fix, and what to do differently next time.",
+    searchKeys:["cell","part","station","wrong","root","fix","lesson","owner","retest"],
+    fields:[
+      {k:"date",l:"Date",t:"date",req:1},
+      {k:"cell",l:"Cell / Shop",t:"text",req:1},
+      {k:"part",l:"Part",t:"text"},
+      {k:"station",l:"Station / Task",t:"text",ph:"Deburring, inspection, changeover…"},
+      {k:"wrong",l:"What Went Wrong",t:"textarea",req:1},
+      {k:"root",l:"Root Cause",t:"textarea"},
+      {k:"fix",l:"Fix Applied",t:"textarea"},
+      {k:"retest",l:"Retest Result",t:"select",o:RETEST,req:1,d:"Pending"},
+      {k:"lesson",l:"Lesson for Next Deployment",t:"textarea",req:1},
+      {k:"owner",l:"Owner",t:"text",req:1}
+    ]
+  },
+  outreach:{
+    label:"Outreach List", add:"Add prospect",
+    desc:"Shops we want to talk to. Every row needs a source link.",
+    searchKeys:["company","industry","location","types","fit","contact","status"],
+    fields:[
+      {k:"company",l:"Company",t:"text",req:1},
+      {k:"industry",l:"Industry",t:"select",o:["Aerospace","Defense","Automotive","Electronics","Metals","Other"],req:1,d:"Other"},
+      {k:"location",l:"Location",t:"text",ph:"City, ST"},
+      {k:"types",l:"Likely Part Types",t:"text"},
+      {k:"fit",l:"Fit Note",t:"text",ph:"One line on why this shop fits"},
+      {k:"source",l:"Source Link",t:"url",req:1,ph:"https://…"},
+      {k:"contact",l:"Contact Role to Reach",t:"text",ph:"Owner, Operations Lead…"},
+      {k:"status",l:"Status",t:"select",o:OUT_STATUS,req:1,d:"Not Contacted"}
+    ]
+  }
+};
+const ORDER = ["deployments","parts","edge","outreach"];
+
+/* ---------- seed data (labels: real example / template / format example) ---------- */
+function seed(){
+  const T="Template", R="Real example", F="Format example";
+  return {
+    deployments:[
+      {id:"d1",tag:R,customer:"Deburring pilot shop (Jai Relan talk, Sept 30, 2026)",industry:"Other",job:"Edge deburring",stage:"Production",config:DEFAULT_CONFIG,orderDate:"",shipDate:"",install:DEFAULT_INSTALL,owner:"Relling",status:"Complete",next:"Expand to additional cells as the work pays for them",notes:"Automated for about $150,000 and now making 5 times as many parts."},
+      {id:"d2",tag:R,customer:"Partner production floor cell (reported May 26, 2026)",industry:"Other",job:"Production floor cell",stage:"Production",config:DEFAULT_CONFIG,orderDate:"",shipDate:"",install:DEFAULT_INSTALL,owner:"Relling",status:"Live",next:"Keep cell running and log any edge cases same day",notes:"Partner production floor cell reported May 26, 2026."},
+      {id:"d3",tag:T,customer:"[Aerospace shop name]",industry:"Aerospace",job:"Edge deburring",stage:"Scope",config:DEFAULT_CONFIG,orderDate:"",shipDate:"",install:DEFAULT_INSTALL,owner:"[Owner]",status:"On Track",next:"Run scoping call and confirm part families",notes:"Template row showing format at Scope."},
+      {id:"d4",tag:T,customer:"[Automotive shop name]",industry:"Automotive",job:"Weld grinding",stage:"Pre-build",config:DEFAULT_CONFIG,orderDate:"",shipDate:"",install:DEFAULT_INSTALL,owner:"[Owner]",status:"At Risk",next:"Confirm parts have shipped for the cell build",notes:"Template row showing format at Pre-build."},
+      {id:"d5",tag:T,customer:"[Electronics shop name]",industry:"Electronics",job:"Surface sanding",stage:"Qualify",config:DEFAULT_CONFIG,orderDate:"",shipDate:"",install:DEFAULT_INSTALL,owner:"[Owner]",status:"Blocked",next:"Clear the blocker, then rerun qualification parts",notes:"Template row showing format at Qualify. Blocker goes here."}
+    ],
+    parts:[
+      {id:"p1",tag:T,item:"Robot arm",supplier:"",customer:"",orderDate:"",expected:"",received:"",status:"Late",assignment:"Cell 1",notes:"Template. Core cell component (12.5 kg payload, 1.3 m reach)."},
+      {id:"p2",tag:T,item:"Camera and vision plus probe kit",supplier:"",customer:"",orderDate:"",expected:"",received:"",status:"In Transit",assignment:"Cell 1",notes:"Template. Enables 100% inspection on every part."},
+      {id:"p3",tag:T,item:"Deburring and finishing tooling",supplier:"",customer:"",orderDate:"",expected:"",received:"",status:"Ordered",assignment:"Cell 1",notes:"Template. Tooling for the job at this cell."}
+    ],
+    edge:[
+      {id:"e1",tag:T,date:"",cell:"[Cell / Shop]",part:"[New part number]",station:"Deburring",wrong:"Part variation on a new part number.",root:"New part geometry not yet in the cell's program.",fix:"Handled as a software reconfiguration, not a rebuild of the cell.",retest:"Pass",lesson:"A new part is a reconfiguration in software. Capture the new part's settings for reuse.",owner:"[Owner]"},
+      {id:"e2",tag:T,date:"",cell:"[Cell / Shop]",part:"[Part]",station:"Inspection",wrong:"Vision system flagged an out-of-spec part under 100% inspection.",root:"Part out of tolerance, caught by cameras and probes.",fix:"Part pulled and logged; upstream process checked.",retest:"Pending",lesson:"100% inspection catches what sampling would miss. Log each flag with its cause.",owner:"[Owner]"},
+      {id:"e3",tag:T,date:"",cell:"[Cell / Shop]",part:"[Part]",station:"Changeover",wrong:"Changeover ran long.",root:"Tooling and skills changes were not sequenced.",fix:"Sequence tooling and skills changes before starting changeover.",retest:"Fail",lesson:"Plan tooling and skills changes as one sequenced step.",owner:"[Owner]"}
+    ],
+    outreach:[
+      {id:"o1",tag:F,company:"[Example Precision Machining]",industry:"Aerospace",location:"City, ST",types:"Edge deburring on high-mix machined parts",fit:"Small shop one layer below the primes with manual deburring today.",source:"https://www.thomasnet.com/",contact:"Owner or Operations Lead",status:"Not Contacted"}
+    ]
+  };
+}
+
+/* ---------- state ---------- */
+let data = load();
+let ui = {section:"deployments", q:"", stage:null, pstatus:""};
+function load(){
+  try{ const s=localStorage.getItem(LS_DATA); if(s) return JSON.parse(s); }catch(e){}
+  return seed();
+}
+function save(){ try{ localStorage.setItem(LS_DATA, JSON.stringify(data)); }catch(e){} }
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today = () => new Date().toISOString().slice(0,10);
+function fmtDate(d){ if(!d) return ""; const [y,m,dd]=d.split("-"); return (y&&m&&dd)? `${m}/${dd}/${y}`:d; }
+
+/* ---------- auth ---------- */
+function isAuthed(){ try{ return localStorage.getItem(LS_AUTH)==="1"; }catch(e){ return authMem; } }
+let authMem=false;
+function setAuthed(v){ authMem=v; try{ v? localStorage.setItem(LS_AUTH,"1") : localStorage.removeItem(LS_AUTH);}catch(e){} }
+function showView(){
+  const a=isAuthed();
+  $("#login").classList.toggle("hidden",a);
+  $("#app").classList.toggle("hidden",!a);
+  if(a){ $("#who").textContent=DEMO_EMAIL; renderAll(); }
+}
+$("#loginForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const em=$("#email").value.trim(), pw=$("#password").value;
+  let ok=true;
+  $("#fEmail").classList.toggle("invalid",!em); $("#eEmail").textContent=em?"":"Email is required.";
+  $("#fPass").classList.toggle("invalid",!pw); $("#ePass").textContent=pw?"":"Password is required.";
+  if(!em||!pw) ok=false;
+  const be=$("#loginErr"); be.classList.add("hidden");
+  if(!ok) return;
+  if(em.toLowerCase()===DEMO_EMAIL && pw===DEMO_PASS){
+    setAuthed(true); $("#password").value=""; showView();
+  } else {
+    be.textContent="The email or password does not match. Try again."; be.classList.remove("hidden");
+  }
+});
+$("#signout").addEventListener("click",()=>{ setAuthed(false); $("#email").value=""; $("#password").value=""; showView(); });
+
+/* ---------- dashboard ---------- */
+function renderRail(){
+  const counts = STAGES.map(s=>data.deployments.filter(d=>d.stage===s).length);
+  $("#rail").innerHTML = STAGES.map((s,i)=>
+    (i?`<span class="arrow" aria-hidden="true">›</span>`:"")+
+    `<button class="stage ${ui.stage===s?"active":""}" data-stage="${esc(s)}" aria-pressed="${ui.stage===s}">
+       <div class="n">${counts[i]}</div><div class="l">${esc(s)}</div><div class="i">Step ${i+1} of 7</div></button>`).join("");
+}
+function renderCards(){
+  const D=data.deployments,P=data.parts,E=data.edge,O=data.outreach;
+  const cnt=(a,k,v)=>a.filter(x=>x[k]===v).length;
+  const pl=(n,w)=>`${n} ${w}`;
+  const cards=[
+    {s:"deployments",t:"Deployments",big:D.length,sub:`${pl(cnt(D,"status","Blocked"),"blocked")}, ${pl(cnt(D,"status","At Risk"),"at risk")}`},
+    {s:"parts",t:"Orders",big:P.length,sub:`${pl(cnt(P,"status","Late"),"late")}, ${pl(cnt(P,"status","In Transit"),"on the way")}, ${pl(cnt(P,"status","Received"),"arrived")}`},
+    {s:"edge",t:"Problems logged",big:E.length,sub:`${pl(cnt(E,"retest","Pass"),"fixed and passed")}`},
+    {s:"outreach",t:"Prospects",big:O.length,sub:`${pl(cnt(O,"status","Scoping"),"scoping")}, ${pl(cnt(O,"status","Pilot"),"in pilot")}`}
+  ];
+  $("#countCards").innerHTML=cards.map(c=>
+    `<button class="count" data-go="${c.s}"><div class="t">${c.t}</div><div class="big">${c.big}</div><div class="sub">${c.sub}</div></button>`).join("");
+}
+$("#rail").addEventListener("click",e=>{
+  const b=e.target.closest(".stage"); if(!b) return;
+  const s=b.dataset.stage;
+  ui.stage = ui.stage===s ? null : s;
+  ui.section="deployments"; renderAll();
+});
+$("#countCards").addEventListener("click",e=>{
+  const b=e.target.closest(".count"); if(!b) return;
+  ui.section=b.dataset.go; ui.q=""; $("#search").value=""; renderAll();
+  $("#tabs").scrollIntoView({behavior:"smooth",block:"start"});
+});
+
+/* ---------- tabs / search ---------- */
+function renderTabs(){
+  $("#tabs").innerHTML=ORDER.map(k=>`<button class="tab ${ui.section===k?"active":""}" data-tab="${k}">${SECTIONS[k].label} <span class="badge">${data[k].length}</span></button>`).join("");
+}
+$("#tabs").addEventListener("click",e=>{
+  const b=e.target.closest(".tab"); if(!b) return;
+  ui.section=b.dataset.tab; ui.q=""; $("#search").value=""; renderAll();
+});
+$("#search").addEventListener("input",e=>{ ui.q=e.target.value; renderSection(); });
+
+/* ---------- section rendering ---------- */
+function matches(rec,sec){
+  const q=ui.q.trim().toLowerCase(); if(!q) return true;
+  return SECTIONS[sec].searchKeys.some(k=>String(rec[k]||"").toLowerCase().includes(q));
+}
+function tagBadge(r){
+  return r.tag? `<span class="badge b-tag">${esc(r.tag)}</span>` : `<span class="badge b-live">Live record</span>`;
+}
+const SYM={"On Track":"✓","At Risk":"▲","Blocked":"■","Complete":"✓","Live":"●","Ordered":"○","In Transit":"→","Received":"✓","Late":"!","Pass":"✓","Fail":"✕","Pending":"…"};
+function sb(label,cls,prefix){ return `<span class="badge ${cls}">${SYM[label]||""} ${prefix||""}${esc(label)}</span>`; }
+function depStatusCls(s){ return {"On Track":"b-ok","At Risk":"b-warn","Blocked":"b-bad","Complete":"b-info","Live":"b-ok"}[s]||""; }
+function partStatusCls(s){ return {"Received":"b-ok","In Transit":"b-warn","Late":"b-bad","Ordered":"b-info"}[s]||""; }
+function retestCls(s){ return {"Pass":"b-ok","Fail":"b-bad","Pending":"b-warn"}[s]||""; }
+function val(v){ return v? esc(v) : `<span class="prompt">—</span>`; }
+function dl(pairs){ const rows=pairs.filter(p=>p[1]).map(p=>`<dt>${p[0]}</dt><dd>${p[1]}</dd>`).join(""); return rows? `<dl>${rows}</dl>`:""; }
+function lead(label,v){ return v? `<div class="lead"><small>${label}</small>${esc(v)}</div>`:""; }
+
+function cardDeployment(r){
+  const cfg = r.config&&r.config!==DEFAULT_CONFIG? ["Cell config",esc(r.config)]:["",""];
+  const ins = r.install&&r.install!==DEFAULT_INSTALL? ["Install target",esc(r.install)]:["",""];
+  const dates = (r.orderDate||r.shipDate)? fmtDate(r.orderDate||"?")+" → "+fmtDate(r.shipDate||"?") : "";
+  return `<article class="rec">
+    <div class="row">${sb(r.status,depStatusCls(r.status))}<span class="badge">Stage: ${esc(r.stage)}</span>${tagBadge(r)}</div>
+    <h3>${esc(r.customer)}</h3>
+    ${lead("Next action",r.next)}
+    ${lead("Blocker / notes",r.notes)}
+    ${dl([["Job",esc(r.job)],["Industry",esc(r.industry)],["Owner",esc(r.owner)],["Order → ship",dates],cfg,ins])}
+    <div class="actions">
+      <label style="font-size:14px;font-weight:700">Move to
+        <select data-move="${r.id}" aria-label="Move stage">${STAGES.map(s=>`<option ${s===r.stage?"selected":""}>${s}</option>`).join("")}</select></label>
+      <span style="flex:1"></span>${actionBtns(r)}
+    </div></article>`;
+}
+function cardPart(r){
+  const late=r.status==="Late";
+  return `<article class="rec ${late?"late":""}">
+    ${late?`<div class="latebar">! LATE ORDER</div>`:""}
+    <div class="row">${sb(r.status,partStatusCls(r.status))}${tagBadge(r)}</div>
+    <h3>${esc(r.item)}</h3>
+    ${lead("Expected",r.received? "Arrived "+fmtDate(r.received) : (r.expected? fmtDate(r.expected):"No date set"))}
+    ${dl([["Supplier",r.supplier?esc(r.supplier):`<span class="prompt">Fill in supplier</span>`],["For",esc(r.assignment||r.customer||"")],["Ordered",fmtDate(r.orderDate)],["Notes",esc(r.notes||"")]])}
+    <div class="actions"><span style="flex:1"></span>${actionBtns(r)}</div></article>`;
+}
+function cardEdge(r){
+  return `<article class="rec">
+    <div class="row">${sb(r.retest,retestCls(r.retest),"Retest: ")}${tagBadge(r)}</div>
+    <h3>${esc(r.station||"Problem")} · ${esc(r.cell)}</h3>
+    ${dl([["Date",fmtDate(r.date)],["Part",esc(r.part||"")],["Owner",esc(r.owner||"")]])}
+    <div class="twocol">
+      <div class="prob"><b>Problem</b>${esc(r.wrong)}${r.root?`<br><b style="margin-top:6px">Why it happened</b>${esc(r.root)}`:""}</div>
+      <div class="fixc"><b>Fix</b>${r.fix?esc(r.fix):`<span class="prompt">Not fixed yet</span>`}<br><b style="margin-top:6px">Lesson for next time</b><strong>${esc(r.lesson)}</strong></div>
+    </div>
+    <div class="actions"><span style="flex:1"></span>${actionBtns(r)}</div></article>`;
+}
+function cardOutreach(r){
+  return `<article class="rec">
+    <div class="row"><span class="badge ${r.status==="Not Contacted"?"b-info":"b-warn"}">${esc(r.status)}</span>${tagBadge(r)}</div>
+    <h3>${esc(r.company)}</h3>
+    ${lead("Why it fits",r.fit)}
+    ${dl([["Where",esc(r.location||"")],["Industry",esc(r.industry)],["Likely work",esc(r.types||"")],["Talk to",esc(r.contact||"")],["Source",safeUrl(r.source)?`<a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">Open source link</a>`:""]])}
+    <div class="actions"><span style="flex:1"></span>${actionBtns(r)}</div></article>`;
+}
+function safeUrl(u){ try{ const p=new URL(u); return p.protocol==="http:"||p.protocol==="https:"; }catch(e){ return false; } }
+function actionBtns(r){
+  return `<button class="btn small" data-edit="${r.id}">Edit</button><button class="btn small danger" data-del="${r.id}">Delete</button>`;
+}
+const CARD = {deployments:cardDeployment,parts:cardPart,edge:cardEdge,outreach:cardOutreach};
+
+function renderSection(){
+  const k=ui.section, S=SECTIONS[k];
+  let list=data[k].filter(r=>matches(r,k));
+  let extra="";
+  if(k==="deployments" && ui.stage){
+    list=list.filter(r=>r.stage===ui.stage);
+    extra=`<div class="filters"><span class="chip">Stage: ${esc(ui.stage)} <button class="btn small" id="clearStage">Clear</button></span></div>`;
+  }
+  if(k==="parts"){
+    if(ui.pstatus) list=list.filter(r=>r.status===ui.pstatus);
+    extra=`<div class="filters"><label>Status <select id="pfilter"><option value="">All</option>${PART_STATUS.map(s=>`<option ${ui.pstatus===s?"selected":""}>${s}</option>`).join("")}</select></label></div>`;
+  }
+  if(k==="outreach"){
+    extra=`<div class="rules"><strong>Sourcing rules</strong><ul>
+      <li>Source from Thomasnet, Built In, and the YC defense and industrial event company lists.</li>
+      <li>Every row needs a source link.</li>
+      <li>No companies are invented.</li></ul>
+      <div style="margin-top:6px">Target profile: small machine shops one layer below the primes, doing high-mix work with manual deburring or finishing today.</div></div>`;
+  }
+  $("#section").innerHTML=`
+    <div class="section-head"><h2>${S.label}</h2><div class="desc">${S.desc}</div>
+      <button class="btn primary" id="addBtn">+ ${S.add}</button></div>
+    ${extra}
+    ${list.length? `<div class="grid">${list.map(CARD[k]).join("")}</div>` : `<div class="empty">${ui.q||ui.stage||ui.pstatus? "Nothing matches the current search or filter.":"No records yet."}</div>`}`;
+}
+$("#section").addEventListener("click",e=>{
+  const t=e.target;
+  if(t.id==="addBtn") return openForm(ui.section,null);
+  if(t.id==="clearStage"){ ui.stage=null; return renderAll(); }
+  if(t.dataset.edit) return openForm(ui.section,t.dataset.edit);
+  if(t.dataset.del) return confirmDelete(t.dataset.del);
+});
+$("#section").addEventListener("change",e=>{
+  const t=e.target;
+  if(t.id==="pfilter"){ ui.pstatus=t.value; return renderSection(); }
+  if(t.dataset.move){
+    const r=data.deployments.find(x=>x.id===t.dataset.move);
+    if(r){ r.stage=t.value; save(); renderAll(); }
+  }
+});
+
+/* ---------- modal form ---------- */
+function closeModal(){ $("#modalRoot").innerHTML=""; }
+function openForm(sec,id){
+  const S=SECTIONS[sec];
+  const rec = id? data[sec].find(r=>r.id===id) : null;
+  const v=f=> rec? (rec[f.k]||"") : (f.k==="date"? today() : (f.d||""));
+  const inputs=S.fields.map(f=>{
+    let ctl;
+    if(f.t==="select") ctl=`<select name="${f.k}">${f.o.map(o=>`<option ${o===v(f)?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
+    else if(f.t==="textarea") ctl=`<textarea name="${f.k}" rows="2">${esc(v(f))}</textarea>`;
+    else ctl=`<input name="${f.k}" type="${f.t}" value="${esc(v(f))}" placeholder="${esc(f.ph||"")}">`;
+    return `<label class="f" data-f="${f.k}">${esc(f.l)}${f.req?` <span class="req" title="Required">*</span>`:""}${ctl}<div class="err"></div></label>`;
+  }).join("");
+  $("#modalRoot").innerHTML=`<div class="overlay" id="ov"><form class="modal" id="recForm" novalidate>
+    <h2>${rec?"Edit":S.add}</h2>${inputs}
+    <div class="btns"><button type="button" class="btn" id="cancel">Cancel</button><button class="btn primary" type="submit">Save</button></div></form></div>`;
+  const first=$("#recForm").querySelector("input,select,textarea"); if(first) first.focus();
+  $("#cancel").onclick=closeModal;
+  $("#ov").addEventListener("mousedown",e=>{ if(e.target.id==="ov") closeModal(); });
+  $("#recForm").addEventListener("submit",e=>{
+    e.preventDefault();
+    const fd=new FormData(e.target); let bad=false; const out={};
+    S.fields.forEach(f=>{
+      const val=(fd.get(f.k)||"").toString().trim(); out[f.k]=val;
+      const wrap=e.target.querySelector(`[data-f="${f.k}"]`); let msg="";
+      if(f.req && !val) msg="This field is required.";
+      else if(f.t==="url" && val && !safeUrl(val)) msg="Enter a full link starting with http:// or https://.";
+      wrap.classList.toggle("invalid",!!msg); wrap.querySelector(".err").textContent=msg; if(msg) bad=true;
+    });
+    if(bad) return;
+    if(rec) Object.assign(rec,out); else data[sec].unshift(Object.assign({id:uid(),tag:""},out));
+    save(); closeModal(); renderAll();
+  });
+}
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
+function confirmDelete(id){
+  const sec=ui.section, rec=data[sec].find(r=>r.id===id); if(!rec) return;
+  $("#modalRoot").innerHTML=`<div class="overlay"><div class="modal" style="max-width:420px"><h2>Delete this record?</h2>
+    <p>This removes it from the tracker${rec.tag?` (it is a ${esc(rec.tag.toLowerCase())})`:""}. This cannot be undone.</p>
+    <div class="btns"><button class="btn" id="no">Cancel</button><button class="btn danger" id="yes">Delete</button></div></div></div>`;
+  $("#no").onclick=closeModal;
+  $("#yes").onclick=()=>{ data[sec]=data[sec].filter(r=>r.id!==id); save(); closeModal(); renderAll(); };
+}
+
+function renderAll(){ renderRail(); renderCards(); renderTabs(); renderSection(); }
+showView();
+})();
+</script>
+</body>
+</html>
