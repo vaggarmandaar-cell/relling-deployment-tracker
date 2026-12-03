@@ -96,6 +96,18 @@
     return STAGES.map(function (s) { return count(data.deployments, "stage", s); });
   }
 
-  var api = { STAGES: STAGES, BUCKETS: BUCKETS, INSTALL_TARGET_WEEKS: INSTALL_TARGET_WEEKS, schedule: schedule, todo: todo, summary: summary, stageCounts: stageCounts };
+  /* Map pins: deployments that have coordinates. status key drives marker shape and color. */
+  function pins(data) {
+    var out = [], unpinned = 0;
+    data.deployments.forEach(function (d) {
+      var lat = parseFloat(d.lat), lng = parseFloat(d.lng);
+      if (isNaN(lat) || isNaN(lng)) { unpinned++; return; }
+      var key = d.status === "Blocked" ? "blocked" : d.status === "At Risk" ? "risk" : "ok";
+      out.push({ id: d.id, name: d.customer, stage: d.stage, status: d.status, key: key, next: d.next, location: d.location || "", demo: !!d.demoLoc, approx: !!d.approx, lat: lat, lng: lng });
+    });
+    return { pins: out, unpinned: unpinned };
+  }
+
+  var api = { pins: pins, STAGES: STAGES, BUCKETS: BUCKETS, INSTALL_TARGET_WEEKS: INSTALL_TARGET_WEEKS, schedule: schedule, todo: todo, summary: summary, stageCounts: stageCounts };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.RPM = api;
 })(typeof window !== "undefined" ? window : globalThis);

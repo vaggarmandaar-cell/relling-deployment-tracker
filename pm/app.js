@@ -24,7 +24,20 @@ function isAuthed() { try { return localStorage.getItem(LS_AUTH) === "1"; } catc
 function setAuthed(v) { authMem = v; try { v ? localStorage.setItem(LS_AUTH, "1") : localStorage.removeItem(LS_AUTH); } catch (e) {} }
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
-var data = (function () { try { var s = localStorage.getItem(LS_DATA); if (s) return JSON.parse(s); } catch (e) {} return clone(D.SEED); })();
+var data = (function () {
+  try {
+    var s = localStorage.getItem(LS_DATA);
+    if (s) {
+      var d = JSON.parse(s);
+      D.SEED.deployments.forEach(function (sd) {
+        var cur = d.deployments.filter(function (x) { return x.id === sd.id; })[0];
+        if (cur && sd.lat != null && cur.lat === undefined && cur.location === undefined) { cur.location = sd.location; cur.lat = sd.lat; cur.lng = sd.lng; cur.demoLoc = sd.demoLoc; }
+      });
+      return d;
+    }
+  } catch (e) {}
+  return clone(D.SEED);
+})();
 function save() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) {} }
 
 /* ---------- schemas ---------- */
@@ -34,6 +47,7 @@ var SCHEMA = {
     { k: "customer", l: "Customer / Shop", t: "text", req: 1 },
     { k: "industry", l: "Industry", t: "select", o: INDUSTRIES, d: "Other" },
     { k: "job", l: "Part / Job", t: "text", req: 1, ph: "Edge deburring, weld grinding, surface sanding…" },
+    { k: "location", l: "Location (City, ST)", t: "text", ph: "e.g. Detroit, MI. Shows a pin on the map" },
     { k: "stage", l: "Stage", t: "select", o: STAGES, d: "Scope" },
     { k: "owner", l: "Owner", t: "text", req: 1 },
     { k: "status", l: "Status", t: "select", o: DEP_STATUS, d: "On Track" },
@@ -134,7 +148,7 @@ function pagePortfolio() {
       }).join("") : '<div class="none">None</div>') + "</div></section>";
   }).join("");
   return '<div class="head"><div class="grow"><h1 class="page">Portfolio</h1><p class="sub" style="margin:0">Every deployment, by stage. Open one for its timeline, to do list, parts and problems.</p></div><button class="btn primary" data-add="deployments">+ Add deployment</button></div>' +
-    '<div class="strip">' + strip + '</div><h2 class="sec">Deployments by stage</h2><div class="board">' + cols + "</div>";
+    '<div class="strip">' + strip + '</div>' + mapSection() + '<h2 class="sec">Deployments by stage</h2><div class="board">' + cols + "</div>";
 }
 
 function bucketHtml(items, showDep) {
@@ -238,8 +252,57 @@ function pageDeployment(r) {
   return '<div class="crumb"><a href="#/portfolio">← Portfolio</a></div><div class="head"><div class="grow"><div class="row">' + sb(dep.status) + '<span class="badge">Stage: ' + esc(dep.stage) + "</span>" + tagBadge(dep) + '</div><h1 class="page" style="margin-top:8px">' + esc(dep.customer) + "</h1></div>" +
     '<label class="filters" style="margin:0">Move to <select class="moveSel" data-move="' + dep.id + '">' + STAGES.map(function (s) { return "<option" + (s === dep.stage ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></label>" +
     actionBtns("deployments", dep.id) + "</div>" +
-    '<div class="rec" style="margin-bottom:6px">' + lead("Next action", dep.next) + lead("Blocker / notes", dep.notes) + dl([["Job", esc(dep.job)], ["Industry", esc(dep.industry)], ["Owner", esc(dep.owner)], cfg, ins]) + "</div>" +
+    '<div class="rec" style="margin-bottom:6px">' + lead("Next action", dep.next) + lead("Blocker / notes", dep.notes) + dl([["Job", esc(dep.job)], ["Industry", esc(dep.industry)], ["Location", dep.location ? esc(dep.location) + (dep.demoLoc ? " (demo placeholder)" : dep.approx ? " (approximate)" : "") : ""], ["Owner", esc(dep.owner)], cfg, ins]) + "</div>" +
     '<nav class="tabs">' + tabs.map(function (t) { return '<a href="#/deployment/' + dep.id + "/" + t[0] + '" class="' + (r.tab === t[0] ? "on" : "") + '">' + t[1] + "</a>"; }).join("") + "</nav>" + body;
+}
+
+
+/* ---------- map ---------- */
+var mapInst = null;
+var PIN_LABEL = { ok: "On track, live or complete", risk: "At risk", blocked: "Blocked" };
+var PIN_GLYPH = { ok: "✓", risk: "▲", blocked: "■" };
+function mapSection() {
+  var p = M.pins(data);
+  var legend = ["ok", "risk", "blocked"].map(function (k) { return '<span><i class="dot dot-' + k + '">' + PIN_GLYPH[k] + "</i>" + PIN_LABEL[k] + "</span>"; }).join("");
+  var note = (p.unpinned ? p.unpinned + " deployment" + (p.unpinned > 1 ? "s have" : " has") + " no location yet. Add one in the deployment's form. " : "") +
+    (p.pins.some(function (x) { return x.demo; }) ? "Pins on template rows are demo placeholders, not real sites." : "");
+  return '<section class="panel map-panel"><div id="map" role="region" aria-label="Map of your deployments"></div><div id="mapfall" class="hidden"></div>' +
+    '<div class="map-legend">' + legend + "</div></section>" + (note ? '<p class="mapnote">' + esc(note) + "</p>" : "");
+}
+function destroyMap() { if (mapInst) { try { mapInst.remove(); } catch (e) {} mapInst = null; } }
+function mapFallback(msg, pins) {
+  var el = $("#map"), f = $("#mapfall"); if (!el || !f) return;
+  el.classList.add("hidden"); f.classList.remove("hidden");
+  f.innerHTML = '<div class="empty">' + esc(msg) + "</div>" + (pins.length ? '<ul class="todo" style="margin-top:10px">' + pins.map(function (x) {
+    return '<li><span class="badge ' + (x.key === "blocked" ? "b-bad" : x.key === "risk" ? "b-warn" : "b-ok") + '">' + esc(x.status) + '</span><div class="body"><b><a href="#/deployment/' + esc(x.id) + '/timeline">' + esc(x.name) + "</a></b><small>" + esc(x.location) + (x.demo ? " (demo placeholder)" : "") + "</small></div></li>";
+  }).join("") + "</ul>" : "");
+}
+function initMap() {
+  var el = $("#map"); if (!el) return;
+  var p = M.pins(data);
+  if (!window.L) { mapFallback("The map library could not load (are you offline?). Pinned deployments:", p.pins); return; }
+  mapInst = L.map(el, { scrollWheelZoom: true, zoomControl: true, attributionControl: true, worldCopyJump: true }).setView([39.5, -98.35], 4);
+  /* OpenStreetMap blocks tile requests from pages opened as local files (no referrer), so a file:// page
+     uses Esri's street map instead. Served over http(s) it uses OpenStreetMap, like EQORE. */
+  var osm = location.protocol === "http:" || location.protocol === "https:";
+  var tiles = osm
+    ? L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
+    : L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16, attribution: "Tiles &copy; Esri, HERE, Garmin, OpenStreetMap contributors" });
+  tiles.addTo(mapInst);
+  var warned = false;
+  tiles.on("tileerror", function () { if (warned) return; warned = true; var n = $(".mapnote"); if (n) n.textContent = "Map tiles could not load (offline?). Pins still work. " + n.textContent; });
+  var pts = [];
+  p.pins.forEach(function (x) {
+    var icon = L.divIcon({ className: "pin-wrap", html: '<span class="dot dot-' + x.key + '">' + PIN_GLYPH[x.key] + "</span>", iconSize: [24, 24], iconAnchor: [12, 12] });
+    var tip = '<div class="map-tip"><strong>' + esc(x.name) + "</strong><small>" + esc(x.location || "No location") + " · " + esc(x.stage) + (x.demo ? " · demo placeholder" : x.approx ? " · approximate" : "") + "</small>" +
+      '<span class="badge ' + (x.key === "blocked" ? "b-bad" : x.key === "risk" ? "b-warn" : "b-ok") + '">' + esc(x.status) + "</span>" + (x.next ? "<p>" + esc(x.next) + "</p>" : "") + "</div>";
+    var mk = L.marker([x.lat, x.lng], { icon: icon, keyboard: true, title: x.name }).addTo(mapInst);
+    mk.bindTooltip(tip, { direction: "top", offset: [0, -10], opacity: 1, className: "map-tooltip" });
+    mk.on("click", function () { location.hash = "#/deployment/" + x.id + "/timeline"; });
+    pts.push([x.lat, x.lng]);
+  });
+  if (pts.length) mapInst.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 6 });
+  setTimeout(function () { if (mapInst) mapInst.invalidateSize(); }, 50);
 }
 
 /* ---------- render ---------- */
@@ -253,7 +316,9 @@ function render() {
   else if (r.page === "outreach") content = pageOutreach();
   else if (r.page === "deployment") content = pageDeployment(r);
   else content = pagePortfolio();
+  destroyMap();
   app.innerHTML = shell(content, r);
+  if (!/^(todo|parts|edge|outreach|deployment)$/.test(r.page)) initMap();
   window.scrollTo(0, 0);
 }
 function rerender() { var y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -318,8 +383,18 @@ function openForm(sec, id, presetDep) {
       w.classList.toggle("invalid", !!msg); w.querySelector(".err").textContent = msg; if (msg) bad = true;
     });
     if (bad) return;
+    var mapNote = "";
+    if (sec === "deployments") {
+      var keepDemo = rec && rec.demoLoc && out.location === (rec.location || "");
+      if (!keepDemo) {
+        var g = D.geocode(out.location);
+        out.lat = g ? g.lat : ""; out.lng = g ? g.lng : ""; out.approx = g ? g.approx : false; out.demoLoc = false;
+        if (out.location && !g) mapNote = " No map pin: use City, ST (for example Detroit, MI).";
+        else if (g && g.approx) mapNote = " Pinned at the state center; that city is not in the built-in list.";
+      }
+    }
     if (rec) Object.assign(rec, out); else data[sec].unshift(Object.assign({ id: uid(), tag: "" }, out));
-    save(); closeModal(); rerender(); toast("Saved");
+    save(); closeModal(); rerender(); toast("Saved." + mapNote);
   });
 }
 function confirmDelete(sec, id) {
