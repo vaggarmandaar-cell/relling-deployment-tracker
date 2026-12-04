@@ -162,6 +162,15 @@
     }).filter(function (x) { return x.tags.length; });
   }
 
+  /* Tag Drive files [{id,name,owner,...}] with the term their name mentions. Unmatched files are dropped. */
+  function matchFiles(files, data) {
+    var terms = mailTerms(data);
+    return files.map(function (f) {
+      var hay = (f.name + " " + f.owner).toLowerCase();
+      return { file: f, tags: terms.filter(function (t) { return hay.indexOf(t.term.toLowerCase()) >= 0; }) };
+    }).filter(function (x) { return x.tags.length; });
+  }
+
   /* Calendar entries: the app's own dates plus Google events. Dates are "YYYY-MM-DD". */
   function calendarItems(data, events) {
     var items = [];
@@ -181,6 +190,6 @@
     return items;
   }
 
-  var api = { emailDraft: emailDraft, gmailUrl: gmailUrl, mailTerms: mailTerms, matchMail: matchMail, calendarItems: calendarItems, pins: pins, STAGES: STAGES, BUCKETS: BUCKETS, INSTALL_TARGET_WEEKS: INSTALL_TARGET_WEEKS, schedule: schedule, todo: todo, summary: summary, stageCounts: stageCounts };
+  var api = { emailDraft: emailDraft, gmailUrl: gmailUrl, mailTerms: mailTerms, matchMail: matchMail, matchFiles: matchFiles, calendarItems: calendarItems, pins: pins, STAGES: STAGES, BUCKETS: BUCKETS, INSTALL_TARGET_WEEKS: INSTALL_TARGET_WEEKS, schedule: schedule, todo: todo, summary: summary, stageCounts: stageCounts };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.RPM = api;
 })(typeof window !== "undefined" ? window : globalThis);

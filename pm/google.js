@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
   var KEY = "relling.pm.google.v1";
-  var SCOPE = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly";
+  var SCOPE = "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/drive.metadata.readonly";
   var token = "", expires = 0, gsi = null;
 
   function clientId() { try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
@@ -73,5 +73,16 @@
       encodeURIComponent(timeMin) + "&timeMax=" + encodeURIComponent(timeMax)).then(function (j) { return j.items || []; });
   }
 
-  root.RGoogle = { clientId: clientId, setClientId: setClientId, httpOk: httpOk, connected: connected, preload: preload, connect: connect, disconnect: disconnect, inbox: inbox, events: events };
+  /* Drive files whose name contains any term (metadata only: name, type, owner, link). Returns [{id,name,mimeType,modified,link,owner}]. */
+  function files(terms, max) {
+    var q = "trashed=false and (" + terms.slice(0, 15).map(function (t) { return "name contains '" + t.replace(/\\/g, "").replace(/'/g, "\\'") + "'"; }).join(" or ") + ")";
+    return api("https://www.googleapis.com/drive/v3/files?pageSize=" + (max || 30) + "&orderBy=modifiedTime%20desc&fields=" +
+      encodeURIComponent("files(id,name,mimeType,modifiedTime,webViewLink,owners(displayName))") + "&q=" + encodeURIComponent(q)).then(function (j) {
+      return (j.files || []).map(function (f) {
+        return { id: f.id, name: f.name || "(untitled)", mimeType: f.mimeType || "", modified: f.modifiedTime || "", link: f.webViewLink || "", owner: (f.owners && f.owners[0] && f.owners[0].displayName) || "" };
+      });
+    });
+  }
+
+  root.RGoogle = { clientId: clientId, setClientId: setClientId, httpOk: httpOk, connected: connected, preload: preload, connect: connect, disconnect: disconnect, inbox: inbox, events: events, files: files };
 })(window);

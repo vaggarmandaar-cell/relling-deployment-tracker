@@ -21,10 +21,10 @@ Then open http://localhost:8000.
 
 ## Email, Inbox and Calendar
 - **Email buttons** (deployments, orders, edge cases, prospects) open a pre-filled Gmail compose window. They work without signing in to anything. Add a contact or supplier email on a row to fill the "To" field; no recipients are invented.
-- **Inbox** and **Calendar** read your own Gmail and Google Calendar (read-only) after you click **Connect Google**. There is no server: sign-in uses Google's browser token flow, and the access token stays in memory only.
+- **Inbox**, **Calendar** and **Files** read your own Gmail, Google Calendar and Google Drive (read-only) after you click **Connect Google**. Files lists Drive files whose names mention your deployments, suppliers or prospects; it reads file names only (`drive.metadata.readonly`), never contents. There is no server: sign-in uses Google's browser token flow, and the access token stays in memory only.
 
 One-time setup (about 5 minutes):
-1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Gmail API** and **Google Calendar API**.
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Gmail API**, **Google Calendar API** and **Google Drive API**.
 2. Set up the OAuth consent screen and add yourself as a test user.
 3. Credentials → Create credentials → **OAuth client ID** → Web application. Add `http://localhost:8000` under **Authorized JavaScript origins**.
 4. Serve the app over http (command above), open http://localhost:8000, click **Connect Google**, and paste the client ID. It is saved in your browser only.

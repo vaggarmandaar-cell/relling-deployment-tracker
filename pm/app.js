@@ -129,7 +129,7 @@ function googleBlock() {
     (on ? '<button class="btn small" data-g="off">Disconnect</button>' : '<button class="btn small" data-g="on">Connect Google</button>') + "</div>";
 }
 function shell(content, r) {
-  var navs = [["portfolio", "Portfolio"], ["todo", "To do"], ["parts", "Parts and orders"], ["edge", "Edge cases"], ["outreach", "Outreach"], ["inbox", "Inbox"], ["calendar", "Calendar"]];
+  var navs = [["portfolio", "Portfolio"], ["todo", "To do"], ["parts", "Parts and orders"], ["edge", "Edge cases"], ["outreach", "Outreach"], ["inbox", "Inbox"], ["calendar", "Calendar"], ["files", "Files"]];
   var cur = r.page === "deployment" ? "portfolio" : r.page;
   return '<div class="layout"><aside class="side"><a class="brand" href="#/portfolio">' + logo(120) + '</a><nav class="nav" aria-label="Main">' +
     navs.map(function (n) { return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? "on" : "") + '">' + n[1] + "</a>"; }).join("") +
@@ -325,6 +325,7 @@ function initMap() {
 /* ---------- Google: inbox and calendar ---------- */
 var mail = { state: "idle", items: [], error: "", terms: 0 };
 var evCache = {};   // "YYYY-MM" -> { state, items, error }
+var drive = { state: "idle", items: [], error: "", terms: 0 };
 
 function loadInbox(force) {
   if (!RGoogle.connected()) return;
@@ -351,6 +352,40 @@ function pageInbox() {
     var m = x.msg;
     return '<li><span class="badge b-dash">' + esc(x.tags[0].kind) + '</span><div class="body"><b><a target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/u/0/#all/' + esc(m.id) + '">' + esc(m.subject) + "</a></b>" +
       "<small>" + esc(m.from) + (m.date ? " · " + esc(m.date.replace(/ [+-]\d{4}.*$/, "")) : "") + "</small><small>" + esc(m.snippet) + "</small>" +
+      "<small>Mentions: " + x.tags.map(function (t) { return t.depId ? '<a href="#/deployment/' + esc(t.depId) + '/timeline">' + esc(t.term) + "</a>" : esc(t.term); }).join(", ") + "</small></div></li>";
+  }).join("") + "</ul>";
+  return head + body;
+}
+
+function loadFiles(force) {
+  if (!RGoogle.connected()) return;
+  if (!force && drive.state !== "idle") return;
+  var terms = M.mailTerms(data); drive.terms = terms.length;
+  if (!terms.length) { drive.state = "done"; drive.items = []; return rerender(); }
+  drive.state = "loading"; drive.error = "";
+  RGoogle.files(terms.map(function (t) { return t.term; }), 30).then(function (files) {
+    drive.items = M.matchFiles(files, data); drive.state = "done";
+  }).catch(function (e) { drive.state = "error"; drive.error = /insufficient|scope|permission/i.test(e.message) ? "Drive access was not granted. Disconnect, then Connect Google again and tick the Drive permission." : e.message; })
+    .then(function () { if (route().page === "files") rerender(); });
+}
+function fileKind(mt) {
+  return /document$/.test(mt) ? "Doc" : /spreadsheet$/.test(mt) ? "Sheet" : /presentation$/.test(mt) ? "Slides" : /pdf$/.test(mt) ? "PDF" : /folder$/.test(mt) ? "Folder" : /^image\//.test(mt) ? "Image" : "File";
+}
+function pageFiles() {
+  var head = '<div class="head"><div class="grow"><h1 class="page">Files</h1><p class="sub" style="margin:0">Google Drive files whose name mentions your deployments, suppliers or prospects. The app reads file names only, never the contents.</p></div>' +
+    '<a class="btn" target="_blank" rel="noopener noreferrer" href="https://drive.google.com/drive/my-drive">Go to my Drive</a>' +
+    (RGoogle.connected() ? '<button class="btn" data-g="refresh-files">Refresh</button>' : "") + "</div>";
+  var body;
+  if (!RGoogle.httpOk()) body = '<div class="empty">Files needs the app served over http. Run <b>python3 -m http.server 8000 --directory pm</b> and open <b>http://localhost:8000</b>. See the README.</div>';
+  else if (!RGoogle.connected()) body = '<div class="empty">Connect Google to see your Drive files here. Nothing is read until you connect.<br><br><button class="btn primary" data-g="on">Connect Google</button></div>';
+  else if (drive.state === "loading" || drive.state === "idle") body = '<div class="empty">Looking through your Drive…</div>';
+  else if (drive.state === "error") body = '<div class="banner-err" role="alert">' + esc(drive.error) + '</div>';
+  else if (!drive.terms) body = '<div class="empty">Nothing to search for yet. Add a real customer, supplier or prospect name and matching files will show up here.</div>';
+  else if (!drive.items.length) body = '<div class="empty">No Drive file names mention your deployments, suppliers or prospects.</div>';
+  else body = '<ul class="todo">' + drive.items.map(function (x) {
+    var f = x.file;
+    return '<li><span class="badge b-dash">' + esc(fileKind(f.mimeType)) + '</span><div class="body"><b>' + (safeUrl(f.link) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(f.link) + '">' + esc(f.name) + "</a>" : esc(f.name)) + "</b>" +
+      "<small>" + esc(f.owner) + (f.modified ? " · edited " + esc(f.modified.slice(0, 10)) : "") + "</small>" +
       "<small>Mentions: " + x.tags.map(function (t) { return t.depId ? '<a href="#/deployment/' + esc(t.depId) + '/timeline">' + esc(t.term) + "</a>" : esc(t.term); }).join(", ") + "</small></div></li>";
   }).join("") + "</ul>";
   return head + body;
@@ -417,7 +452,7 @@ function openGoogleSetup() {
 function startConnect() {
   if (!RGoogle.httpOk()) { toast("Open the app at http://localhost:8000 (not as a file) to connect Google."); return; }
   if (!RGoogle.clientId()) return openGoogleSetup();
-  RGoogle.connect().then(function () { mail.state = "idle"; evCache = {}; rerender(); toast("Google connected"); })
+  RGoogle.connect().then(function () { mail.state = "idle"; drive.state = "idle"; evCache = {}; rerender(); toast("Google connected"); })
     .catch(function (e) { toast(e.message); });
 }
 
@@ -434,11 +469,13 @@ function render() {
   else if (r.page === "deployment") content = pageDeployment(r);
   else if (r.page === "inbox") content = pageInbox();
   else if (r.page === "calendar") content = pageCalendar(r);
+  else if (r.page === "files") content = pageFiles();
   else content = pagePortfolio();
   destroyMap();
   app.innerHTML = shell(content, r);
-  if (!/^(todo|parts|edge|outreach|deployment|inbox|calendar)$/.test(r.page)) initMap();
+  if (!/^(todo|parts|edge|outreach|deployment|inbox|calendar|files)$/.test(r.page)) initMap();
   if (r.page === "inbox") loadInbox(false);
+  if (r.page === "files") loadFiles(false);
   if (r.page === "calendar") loadEvents(calMonth(r));
   window.scrollTo(0, 0);
 }
@@ -460,8 +497,9 @@ document.addEventListener("click", function (e) {
   var t = e.target.closest("button"); if (!t) return;
   if (t.id === "signout") { setAuthed(false); render(); return; }
   if (t.dataset.g === "on") return startConnect();
-  if (t.dataset.g === "off") { RGoogle.disconnect(); mail = { state: "idle", items: [], error: "", terms: 0 }; evCache = {}; rerender(); return toast("Google disconnected"); }
+  if (t.dataset.g === "off") { RGoogle.disconnect(); mail = { state: "idle", items: [], error: "", terms: 0 }; drive = { state: "idle", items: [], error: "", terms: 0 }; evCache = {}; rerender(); return toast("Google disconnected"); }
   if (t.dataset.g === "refresh") { mail.state = "idle"; return loadInbox(true); }
+  if (t.dataset.g === "refresh-files") { drive.state = "idle"; return loadFiles(true); }
   if (t.dataset.add) return openForm(t.dataset.add, null, t.dataset.dep);
   if (t.dataset.edit) { var p = t.dataset.edit.split(":"); return openForm(p[0], p[1]); }
   if (t.dataset.del) { var q = t.dataset.del.split(":"); return confirmDelete(q[0], q[1]); }
