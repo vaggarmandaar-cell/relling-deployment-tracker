@@ -108,6 +108,79 @@
     return { pins: out, unpinned: unpinned };
   }
 
-  var api = { pins: pins, STAGES: STAGES, BUCKETS: BUCKETS, INSTALL_TARGET_WEEKS: INSTALL_TARGET_WEEKS, schedule: schedule, todo: todo, summary: summary, stageCounts: stageCounts };
+  /* ---------- email drafts, mail matching, calendar ---------- */
+  function clean(s) { return String(s == null ? "" : s).replace(/\s*\([^)]*\)\s*/g, " ").replace(/[\[\]]/g, "").replace(/\s+/g, " ").trim(); }
+  function fmt(d) { if (!d) return ""; var p = String(d).split("-"); return p.length === 3 ? p[1] + "/" + p[2] + "/" + p[0] : d; }
+
+  /* Draft for an Email button. kind: deployment | part | edge | outreach. Only uses fields the row has; no invented recipients. */
+  function emailDraft(kind, row, dep) {
+    var to = "", subject = "", lines = [];
+    if (kind === "deployment") {
+      to = row.email || "";
+      subject = "Relling: " + clean(row.customer) + " (" + row.stage + ")";
+      lines = ["Hi,", "", "Update on " + clean(row.customer) + " (" + (row.job || "deployment") + "). It is at the " + row.stage + " stage, status " + row.status + ".", "Next step: " + (row.next || "to be set") + "."];
+    } else if (kind === "part") {
+      to = row.email || "";
+      subject = "Order check: " + row.item;
+      lines = [row.supplier ? "Hi " + row.supplier + "," : "Hi,", "", "Checking on our order of " + row.item + (dep ? " for " + clean(dep.customer) : "") + ".",
+        row.expected ? "We expected it on " + fmt(row.expected) + "." : "We do not have an expected date yet.", "Can you confirm where it is and when it will arrive?"];
+    } else if (kind === "edge") {
+      to = (dep && dep.email) || "";
+      subject = "Edge case: " + (row.station || "problem") + " at " + row.cell;
+      lines = ["Hi,", "", "Logging an edge case" + (row.part && row.part.charAt(0) !== "[" ? " on " + row.part : "") + ".", "Problem: " + row.wrong, row.root ? "Why it happened: " + row.root : "", row.fix ? "Fix: " + row.fix : "Fix: not yet.", "Retest: " + row.retest + "."].filter(function (x, i, a) { return x !== "" || a[i - 1] === ""; });
+    } else {
+      to = row.email || "";
+      subject = "Relling robot cells for " + clean(row.company);
+      lines = ["Hi,", "", "I am reaching out from Relling. " + (row.fit || "We think a Relling robot cell could help with your high-mix work."), "Relling installs a robot workcell in 6 weeks or less. Would a short call make sense?"];
+    }
+    return { to: to, subject: subject, body: lines.join("\n") + "\n\nThanks," };
+  }
+  function gmailUrl(d) {
+    return "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(d.to || "") + "&su=" + encodeURIComponent(d.subject || "") + "&body=" + encodeURIComponent(d.body || "");
+  }
+
+  /* Names we search the mailbox for: deployments, suppliers, prospects. Placeholder text in [brackets] is dropped. */
+  function mailTerms(data) {
+    var seen = {}, out = [];
+    function add(kind, label, depId) {
+      var t = clean(label);
+      if (/^\s*\[/.test(String(label || "")) || t.length < 4 || /^(city|owner)/i.test(t) || seen[kind + t.toLowerCase()]) return;
+      seen[kind + t.toLowerCase()] = 1; out.push({ kind: kind, term: t, depId: depId || "" });
+    }
+    data.deployments.forEach(function (d) { add("Deployment", d.customer, d.id); });
+    data.parts.forEach(function (p) { add("Supplier", p.supplier, p.depId); });
+    data.outreach.forEach(function (o) { add("Prospect", o.company, ""); });
+    return out;
+  }
+  /* Tag fetched messages [{id,from,subject,snippet,date}] with the term they mention. Unmatched mail is dropped. */
+  function matchMail(msgs, data) {
+    var terms = mailTerms(data);
+    return msgs.map(function (m) {
+      var hay = (m.from + " " + m.subject + " " + m.snippet).toLowerCase();
+      var tags = terms.filter(function (t) { return hay.indexOf(t.term.toLowerCase()) >= 0; });
+      return { msg: m, tags: tags };
+    }).filter(function (x) { return x.tags.length; });
+  }
+
+  /* Calendar entries: the app's own dates plus Google events. Dates are "YYYY-MM-DD". */
+  function calendarItems(data, events) {
+    var items = [];
+    function link(id, tab) { return id ? "#/deployment/" + id + "/" + tab : "#/" + tab; }
+    data.parts.forEach(function (p) {
+      if (p.expected && p.status !== "Received") items.push({ date: p.expected, kind: "Order", title: "Expected: " + p.item, href: link(p.depId, "parts"), depId: p.depId });
+      if (p.received) items.push({ date: p.received, kind: "Order", title: "Received: " + p.item, href: link(p.depId, "parts"), depId: p.depId });
+    });
+    data.edge.forEach(function (e) {
+      if (e.date) items.push({ date: e.date, kind: "Problem", title: (e.station || "Problem") + " · " + e.cell, href: link(e.depId, "edge"), depId: e.depId });
+    });
+    (events || []).forEach(function (ev) {
+      var s = ev.start && (ev.start.date || (ev.start.dateTime || "").slice(0, 10));
+      if (s) items.push({ date: s, kind: "Google", title: ev.summary || "(no title)", url: ev.htmlLink || "" });
+    });
+    items.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    return items;
+  }
+
+  var api = { emailDraft: emailDraft, gmailUrl: gmailUrl, mailTerms: mailTerms, matchMail: matchMail, calendarItems: calendarItems, pins: pins, STAGES: STAGES, BUCKETS: BUCKETS, INSTALL_TARGET_WEEKS: INSTALL_TARGET_WEEKS, schedule: schedule, todo: todo, summary: summary, stageCounts: stageCounts };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.RPM = api;
 })(typeof window !== "undefined" ? window : globalThis);

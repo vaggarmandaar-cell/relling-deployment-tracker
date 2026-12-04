@@ -50,6 +50,7 @@ var SCHEMA = {
     { k: "location", l: "Location (City, ST)", t: "text", ph: "e.g. Detroit, MI. Shows a pin on the map" },
     { k: "stage", l: "Stage", t: "select", o: STAGES, d: "Scope" },
     { k: "owner", l: "Owner", t: "text", req: 1 },
+    { k: "email", l: "Contact email (for the Email button)", t: "email", ph: "name@company.com" },
     { k: "status", l: "Status", t: "select", o: DEP_STATUS, d: "On Track" },
     { k: "next", l: "Next Action", t: "text", req: 1, ph: "The single next step" },
     { k: "notes", l: "Blocker / Notes", t: "textarea" },
@@ -60,6 +61,7 @@ var SCHEMA = {
     { k: "item", l: "Part / Item", t: "text", req: 1 },
     { k: "depId", l: "Deployment", t: "select", o: depOptions },
     { k: "supplier", l: "Supplier", t: "text", ph: "Who it was ordered from" },
+    { k: "email", l: "Supplier email (for the Email button)", t: "email", ph: "name@supplier.com" },
     { k: "orderDate", l: "Order Date", t: "date" },
     { k: "expected", l: "Expected Date", t: "date" },
     { k: "received", l: "Received Date", t: "date" },
@@ -88,6 +90,7 @@ var SCHEMA = {
     { k: "fit", l: "Fit Note", t: "text", ph: "One line on why this shop fits" },
     { k: "source", l: "Source Link", t: "url", req: 1, ph: "https://…" },
     { k: "contact", l: "Contact Role to Reach", t: "text" },
+    { k: "email", l: "Contact email (for the Email button)", t: "email", ph: "name@company.com" },
     { k: "status", l: "Status", t: "select", o: OUT_STATUS, d: "Not Contacted" }
   ] }
 };
@@ -100,6 +103,10 @@ function tagBadge(r) { return r.tag ? '<span class="badge b-tag">' + esc(r.tag) 
 function dl(pairs) { var rows = pairs.filter(function (p) { return p[1]; }).map(function (p) { return "<dt>" + p[0] + "</dt><dd>" + p[1] + "</dd>"; }).join(""); return rows ? "<dl>" + rows + "</dl>" : ""; }
 function lead(label, v) { return v ? '<div class="lead"><small>' + label + "</small>" + esc(v) + "</div>" : ""; }
 function depName(id) { var d = data.deployments.filter(function (x) { return x.id === id; })[0]; return d ? d.customer : ""; }
+function emailBtn(kind, row, dep) {
+  return '<a class="btn small" target="_blank" rel="noopener noreferrer" title="Opens a draft in Gmail" href="' + esc(M.gmailUrl(M.emailDraft(kind, row, dep))) + '">Email</a>';
+}
+function depOf(id) { return data.deployments.filter(function (x) { return x.id === id; })[0]; }
 function actionBtns(kind, id) { return '<button class="btn small" data-edit="' + kind + ":" + id + '">Edit</button><button class="btn small danger" data-del="' + kind + ":" + id + '">Delete</button>'; }
 
 /* ---------- router ---------- */
@@ -112,17 +119,26 @@ window.addEventListener("hashchange", render);
 
 /* ---------- shell ---------- */
 var partFilter = "";
+/* Official Relling lockup from rellingsystems.com/brand: black on light, white on dark, never recolored. */
+function logo(w) {
+  return '<picture><source media="(prefers-color-scheme: dark)" srcset="assets/relling-lockup-white.svg"><img src="assets/relling-lockup-black.svg" width="' + w + '" alt="Relling"></picture>';
+}
+function googleBlock() {
+  var on = RGoogle.connected();
+  return '<div class="google"><span class="gstat"><i class="gdot ' + (on ? "on" : "") + '"></i>' + (on ? "Google connected" : "Google not connected") + "</span>" +
+    (on ? '<button class="btn small" data-g="off">Disconnect</button>' : '<button class="btn small" data-g="on">Connect Google</button>') + "</div>";
+}
 function shell(content, r) {
-  var navs = [["portfolio", "Portfolio"], ["todo", "To do"], ["parts", "Parts and orders"], ["edge", "Edge cases"], ["outreach", "Outreach"]];
+  var navs = [["portfolio", "Portfolio"], ["todo", "To do"], ["parts", "Parts and orders"], ["edge", "Edge cases"], ["outreach", "Outreach"], ["inbox", "Inbox"], ["calendar", "Calendar"]];
   var cur = r.page === "deployment" ? "portfolio" : r.page;
-  return '<div class="layout"><aside class="side"><a class="brand" href="#/portfolio">Relling</a><nav class="nav" aria-label="Main">' +
+  return '<div class="layout"><aside class="side"><a class="brand" href="#/portfolio">' + logo(120) + '</a><nav class="nav" aria-label="Main">' +
     navs.map(function (n) { return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? "on" : "") + '">' + n[1] + "</a>"; }).join("") +
-    '</nav><div class="side-foot"><span class="who">' + DEMO_EMAIL + '</span><button class="btn small" id="signout">Sign out</button></div></aside><div class="content"><main>' + content + "</main>" +
+    '</nav><div class="side-foot">' + googleBlock() + '<span class="who">' + DEMO_EMAIL + '</span><button class="btn small" id="signout">Sign out</button></div></aside><div class="content"><main>' + content + "</main>" +
     "<footer><b>Prototype built from public Relling material, not Relling's internal system.</b> Real public examples and templates only; no real customers, orders, suppliers or incidents. Stage weeks are planning assumptions. Relling's published figure is install in 6 weeks or less. Cell: about 2×2 m, 12.5 kg payload, 1.3 m reach, ±0.05 mm, 100% inspection. The login is a demo gate only.</footer></div></div>";
 }
 
 function loginView() {
-  return '<div class="login"><form class="login-card" id="loginForm" novalidate><h1>Relling</h1>' +
+  return '<div class="login"><form class="login-card" id="loginForm" novalidate><h1 class="login-logo">' + logo(168) + '</h1>' +
     "<p>Manage every robot cell deployment, its parts, its problems, and what to do next.</p>" +
     '<div id="loginErr" class="banner-err hidden" role="alert"></div>' +
     '<label class="f" id="fEmail">Email<input type="email" id="email" autocomplete="username"><div class="err" id="eEmail"></div></label>' +
@@ -175,21 +191,21 @@ function partCard(r, showDep) {
     dl([["Deployment", showDep && r.depId ? '<a href="#/deployment/' + esc(r.depId) + '/parts">' + esc(depName(r.depId)) + "</a>" : ""],
         ["Supplier", r.supplier ? esc(r.supplier) : '<span class="prompt">Fill in supplier</span>'],
         ["For", esc(r.assignment || "")], ["Ordered", fmtDate(r.orderDate)], ["Notes", esc(r.notes || "")]]) +
-    '<div class="actions"><span style="flex:1"></span>' + actionBtns("parts", r.id) + "</div></article>";
+    '<div class="actions">' + emailBtn("part", r, depOf(r.depId)) + '<span style="flex:1"></span>' + actionBtns("parts", r.id) + "</div></article>";
 }
 function edgeCard(r, showDep) {
   return '<article class="rec"><div class="row">' + sb(r.retest, "Retest: ") + tagBadge(r) + "</div><h3>" + esc(r.station || "Problem") + " · " + esc(r.cell) + "</h3>" +
     dl([["Deployment", showDep && r.depId ? '<a href="#/deployment/' + esc(r.depId) + '/edge">' + esc(depName(r.depId)) + "</a>" : ""], ["Date", fmtDate(r.date)], ["Part", esc(r.part || "")], ["Owner", esc(r.owner || "")]]) +
     '<div class="twocol"><div><b>Problem</b>' + esc(r.wrong) + (r.root ? '<br><b style="margin-top:6px">Why it happened</b>' + esc(r.root) : "") + "</div>" +
     '<div class="fixc"><b>Fix</b>' + (r.fix ? esc(r.fix) : '<span class="prompt">Not fixed yet</span>') + '<br><b style="margin-top:6px">Lesson for next time</b><strong>' + esc(r.lesson) + "</strong></div></div>" +
-    '<div class="actions"><span style="flex:1"></span>' + actionBtns("edge", r.id) + "</div></article>";
+    '<div class="actions">' + emailBtn("edge", r, depOf(r.depId)) + '<span style="flex:1"></span>' + actionBtns("edge", r.id) + "</div></article>";
 }
 function outreachCard(r) {
   return '<article class="rec"><div class="row"><span class="badge ' + (r.status === "Not Contacted" ? "b-dash" : "b-warn") + '">' + esc(r.status) + "</span>" + tagBadge(r) + "</div><h3>" + esc(r.company) + "</h3>" +
     lead("Why it fits", r.fit) +
     dl([["Where", esc(r.location || "")], ["Industry", esc(r.industry)], ["Likely work", esc(r.types || "")], ["Talk to", esc(r.contact || "")],
         ["Source", safeUrl(r.source) ? '<a href="' + esc(r.source) + '" target="_blank" rel="noopener noreferrer">Open source link</a>' : ""]]) +
-    '<div class="actions"><span style="flex:1"></span>' + actionBtns("outreach", r.id) + "</div></article>";
+    '<div class="actions">' + emailBtn("outreach", r) + '<span style="flex:1"></span>' + actionBtns("outreach", r.id) + "</div></article>";
 }
 function gridOf(list, fn, empty) { return list.length ? '<div class="grid">' + list.map(fn).join("") + "</div>" : '<div class="empty">' + empty + "</div>"; }
 
@@ -251,7 +267,7 @@ function pageDeployment(r) {
   var ins = dep.install && dep.install !== D.DEFAULT_INSTALL ? ["Install target", esc(dep.install)] : ["", ""];
   return '<div class="crumb"><a href="#/portfolio">← Portfolio</a></div><div class="head"><div class="grow"><div class="row">' + sb(dep.status) + '<span class="badge">Stage: ' + esc(dep.stage) + "</span>" + tagBadge(dep) + '</div><h1 class="page" style="margin-top:8px">' + esc(dep.customer) + "</h1></div>" +
     '<label class="filters" style="margin:0">Move to <select class="moveSel" data-move="' + dep.id + '">' + STAGES.map(function (s) { return "<option" + (s === dep.stage ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></label>" +
-    actionBtns("deployments", dep.id) + "</div>" +
+    emailBtn("deployment", dep) + actionBtns("deployments", dep.id) + "</div>" +
     '<div class="rec" style="margin-bottom:6px">' + lead("Next action", dep.next) + lead("Blocker / notes", dep.notes) + dl([["Job", esc(dep.job)], ["Industry", esc(dep.industry)], ["Location", dep.location ? esc(dep.location) + (dep.demoLoc ? " (demo placeholder)" : dep.approx ? " (approximate)" : "") : ""], ["Owner", esc(dep.owner)], cfg, ins]) + "</div>" +
     '<nav class="tabs">' + tabs.map(function (t) { return '<a href="#/deployment/' + dep.id + "/" + t[0] + '" class="' + (r.tab === t[0] ? "on" : "") + '">' + t[1] + "</a>"; }).join("") + "</nav>" + body;
 }
@@ -283,7 +299,7 @@ function initMap() {
   if (!window.L) { mapFallback("The map library could not load (are you offline?). Pinned deployments:", p.pins); return; }
   mapInst = L.map(el, { scrollWheelZoom: true, zoomControl: true, attributionControl: true, worldCopyJump: true }).setView([39.5, -98.35], 4);
   /* OpenStreetMap blocks tile requests from pages opened as local files (no referrer), so a file:// page
-     uses Esri's street map instead. Served over http(s) it uses OpenStreetMap, like EQORE. */
+     uses Esri's street map instead. Served over http(s) it uses OpenStreetMap. */
   var osm = location.protocol === "http:" || location.protocol === "https:";
   var tiles = osm
     ? L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
@@ -305,6 +321,107 @@ function initMap() {
   setTimeout(function () { if (mapInst) mapInst.invalidateSize(); }, 50);
 }
 
+
+/* ---------- Google: inbox and calendar ---------- */
+var mail = { state: "idle", items: [], error: "", terms: 0 };
+var evCache = {};   // "YYYY-MM" -> { state, items, error }
+
+function loadInbox(force) {
+  if (!RGoogle.connected()) return;
+  if (!force && mail.state !== "idle") return;
+  var terms = M.mailTerms(data); mail.terms = terms.length;
+  if (!terms.length) { mail.state = "done"; mail.items = []; return rerender(); }
+  mail.state = "loading"; mail.error = "";
+  RGoogle.inbox(terms.map(function (t) { return t.term; }), 25).then(function (msgs) {
+    mail.items = M.matchMail(msgs, data); mail.state = "done";
+  }).catch(function (e) { mail.state = "error"; mail.error = e.message; }).then(function () { if (route().page === "inbox") rerender(); });
+}
+function pageInbox() {
+  var head = '<div class="head"><div class="grow"><h1 class="page">Inbox</h1><p class="sub" style="margin:0">Recent email that mentions your deployments, suppliers or prospects. Click one to open it in Gmail.</p></div>' +
+    '<a class="btn" target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/u/0/#inbox">Go to my email</a>' +
+    (RGoogle.connected() ? '<button class="btn" data-g="refresh">Refresh</button>' : "") + "</div>";
+  var body;
+  if (!RGoogle.httpOk()) body = '<div class="empty">The Inbox needs the app served over http. Run <b>python3 -m http.server 8000 --directory pm</b> and open <b>http://localhost:8000</b>. See the README.</div>';
+  else if (!RGoogle.connected()) body = '<div class="empty">Connect Google to see your mail here. Nothing is read until you connect, and mail is only requested from Google, never stored by this app.<br><br><button class="btn primary" data-g="on">Connect Google</button></div>';
+  else if (mail.state === "loading" || mail.state === "idle") body = '<div class="empty">Looking through your mail…</div>';
+  else if (mail.state === "error") body = '<div class="banner-err" role="alert">' + esc(mail.error) + '</div>';
+  else if (!mail.terms) body = '<div class="empty">Nothing to search for yet. Add a real customer, supplier or prospect name and it will show up here.</div>';
+  else if (!mail.items.length) body = '<div class="empty">No recent mail (last 90 days) mentions your deployments, suppliers or prospects.</div>';
+  else body = '<ul class="todo">' + mail.items.map(function (x) {
+    var m = x.msg;
+    return '<li><span class="badge b-dash">' + esc(x.tags[0].kind) + '</span><div class="body"><b><a target="_blank" rel="noopener noreferrer" href="https://mail.google.com/mail/u/0/#all/' + esc(m.id) + '">' + esc(m.subject) + "</a></b>" +
+      "<small>" + esc(m.from) + (m.date ? " · " + esc(m.date.replace(/ [+-]\d{4}.*$/, "")) : "") + "</small><small>" + esc(m.snippet) + "</small>" +
+      "<small>Mentions: " + x.tags.map(function (t) { return t.depId ? '<a href="#/deployment/' + esc(t.depId) + '/timeline">' + esc(t.term) + "</a>" : esc(t.term); }).join(", ") + "</small></div></li>";
+  }).join("") + "</ul>";
+  return head + body;
+}
+
+var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function calMonth(r) { return /^\d{4}-\d{2}$/.test(r.id) ? r.id : today().slice(0, 7); }
+function shiftMonth(ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + ("0" + (m + 1)).slice(-2); }
+function loadEvents(ym) {
+  if (!RGoogle.connected() || (evCache[ym] && evCache[ym].state !== "error")) return;
+  evCache[ym] = { state: "loading", items: [], error: "" };
+  var a = new Date(ym + "-01T00:00:00"), b = new Date(shiftMonth(ym, 1) + "-01T00:00:00");
+  RGoogle.events(a.toISOString(), b.toISOString()).then(function (items) { evCache[ym] = { state: "done", items: items, error: "" }; })
+    .catch(function (e) { evCache[ym] = { state: "error", items: [], error: e.message }; })
+    .then(function () { if (route().page === "calendar" && calMonth(route()) === ym) rerender(); });
+}
+function pageCalendar(r) {
+  var ym = calMonth(r), y = +ym.slice(0, 4), m = +ym.slice(5) - 1;
+  var ev = evCache[ym] || { state: "idle", items: [], error: "" };
+  var items = M.calendarItems(data, ev.items).filter(function (i) { return i.date.slice(0, 7) === ym; });
+  var first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate(), t = today();
+  var cells = "";
+  for (var i = 0; i < first; i++) cells += '<div class="cal-cell blank"></div>';
+  for (var d = 1; d <= days; d++) {
+    var ds = ym + "-" + ("0" + d).slice(-2), its = items.filter(function (x) { return x.date === ds; });
+    cells += '<div class="cal-cell' + (ds === t ? " today" : "") + '"><span class="cal-d">' + d + "</span>" + its.slice(0, 3).map(function (x) {
+      var cls = "cal-item k-" + x.kind.toLowerCase();
+      return x.url ? '<a class="' + cls + '" target="_blank" rel="noopener noreferrer" href="' + esc(x.url) + '" title="' + esc(x.title) + '">' + esc(x.title) + "</a>"
+        : '<a class="' + cls + '" href="' + esc(x.href) + '" title="' + esc(x.title) + '">' + esc(x.title) + "</a>";
+    }).join("") + (its.length > 3 ? '<span class="cal-more">+' + (its.length - 3) + " more</span>" : "") + "</div>";
+  }
+  var note = RGoogle.connected()
+    ? (ev.state === "loading" ? "Loading your Google Calendar…" : ev.state === "error" ? "Google Calendar: " + ev.error : "Showing your Google Calendar events too.")
+    : "Showing this app's own dates only (order dates and logged problems). Connect Google to add your calendar.";
+  return '<div class="head"><div class="grow"><h1 class="page">Calendar</h1><p class="sub" style="margin:0">Expected and received parts, logged edge cases' + (RGoogle.connected() ? ", and your Google Calendar" : "") + ".</p></div>" +
+    '<a class="btn small" href="#/calendar/' + shiftMonth(ym, -1) + '">← Prev</a><a class="btn small" href="#/calendar/' + today().slice(0, 7) + '">Today</a><a class="btn small" href="#/calendar/' + shiftMonth(ym, 1) + '">Next →</a></div>' +
+    '<h2 class="sec" style="margin-top:0">' + MONTHS[m] + " " + y + '</h2><div class="cal">' +
+    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(function (n) { return '<div class="cal-h">' + n + "</div>"; }).join("") + cells + "</div>" +
+    '<p class="mapnote">' + esc(note) + "</p>" +
+    (RGoogle.connected() ? "" : '<p><button class="btn primary" data-g="on">Connect Google</button></p>');
+}
+
+function openGoogleSetup() {
+  var origin = location.origin && location.origin !== "null" ? location.origin : "http://localhost:8000";
+  $("#modal-root").innerHTML = '<div class="overlay" id="ov"><form class="modal" id="gForm" novalidate><h2>Connect Google</h2>' +
+    '<p style="color:var(--mute);font-size:14px">One-time setup so the app can read your Gmail and Google Calendar. No password or secret is stored here, and the access token is kept in memory only.</p>' +
+    '<ol class="steps"><li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud console</a>, create a project and enable the <b>Gmail API</b> and <b>Google Calendar API</b>.</li>' +
+    "<li>Set up the OAuth consent screen, and add yourself as a test user.</li>" +
+    "<li>Credentials → Create credentials → <b>OAuth client ID</b> → Web application. Under <b>Authorized JavaScript origins</b> add <b>" + esc(origin) + "</b>.</li>" +
+    "<li>Paste the client ID below.</li></ol>" +
+    '<label class="f" data-f="cid">Client ID<input name="cid" type="text" value="' + esc(RGoogle.clientId()) + '" placeholder="123…apps.googleusercontent.com"><div class="err"></div></label>' +
+    '<div class="btns"><button type="button" class="btn" id="cancel">Cancel</button><button class="btn primary" type="submit">Save and connect</button></div></form></div>';
+  $("#cancel").onclick = closeModal;
+  $("#ov").addEventListener("mousedown", function (e) { if (e.target.id === "ov") closeModal(); });
+  $("#gForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var v = new FormData(e.target).get("cid").toString().trim(), w = e.target.querySelector('[data-f="cid"]');
+    var bad = !/^[A-Za-z0-9_-]{3,200}\.apps\.googleusercontent\.com$/.test(v);
+    w.classList.toggle("invalid", bad); w.querySelector(".err").textContent = bad ? "That does not look like a Google client ID (it ends in .apps.googleusercontent.com)." : "";
+    if (bad) return;
+    RGoogle.setClientId(v); closeModal(); startConnect();
+  });
+}
+function startConnect() {
+  if (!RGoogle.httpOk()) { toast("Open the app at http://localhost:8000 (not as a file) to connect Google."); return; }
+  if (!RGoogle.clientId()) return openGoogleSetup();
+  RGoogle.connect().then(function () { mail.state = "idle"; evCache = {}; rerender(); toast("Google connected"); })
+    .catch(function (e) { toast(e.message); });
+}
+
+
 /* ---------- render ---------- */
 function render() {
   var app = $("#app");
@@ -315,10 +432,14 @@ function render() {
   else if (r.page === "edge") content = pageEdge();
   else if (r.page === "outreach") content = pageOutreach();
   else if (r.page === "deployment") content = pageDeployment(r);
+  else if (r.page === "inbox") content = pageInbox();
+  else if (r.page === "calendar") content = pageCalendar(r);
   else content = pagePortfolio();
   destroyMap();
   app.innerHTML = shell(content, r);
-  if (!/^(todo|parts|edge|outreach|deployment)$/.test(r.page)) initMap();
+  if (!/^(todo|parts|edge|outreach|deployment|inbox|calendar)$/.test(r.page)) initMap();
+  if (r.page === "inbox") loadInbox(false);
+  if (r.page === "calendar") loadEvents(calMonth(r));
   window.scrollTo(0, 0);
 }
 function rerender() { var y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -338,6 +459,9 @@ document.addEventListener("submit", function (e) {
 document.addEventListener("click", function (e) {
   var t = e.target.closest("button"); if (!t) return;
   if (t.id === "signout") { setAuthed(false); render(); return; }
+  if (t.dataset.g === "on") return startConnect();
+  if (t.dataset.g === "off") { RGoogle.disconnect(); mail = { state: "idle", items: [], error: "", terms: 0 }; evCache = {}; rerender(); return toast("Google disconnected"); }
+  if (t.dataset.g === "refresh") { mail.state = "idle"; return loadInbox(true); }
   if (t.dataset.add) return openForm(t.dataset.add, null, t.dataset.dep);
   if (t.dataset.edit) { var p = t.dataset.edit.split(":"); return openForm(p[0], p[1]); }
   if (t.dataset.del) { var q = t.dataset.del.split(":"); return confirmDelete(q[0], q[1]); }
@@ -379,6 +503,7 @@ function openForm(sec, id, presetDep) {
       var val = (fd.get(f.k) || "").toString().trim(); out[f.k] = val;
       var w = e.target.querySelector('[data-f="' + f.k + '"]'), msg = "";
       if (f.req && !val) msg = "This field is required.";
+      else if (f.t === "email" && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) msg = "Enter a full email address.";
       else if (f.t === "url" && val && !safeUrl(val)) msg = "Enter a full link starting with http:// or https://.";
       w.classList.toggle("invalid", !!msg); w.querySelector(".err").textContent = msg; if (msg) bad = true;
     });
@@ -425,6 +550,7 @@ function openWeeks() {
   });
 }
 
+RGoogle.preload();
 if (!location.hash) { try { history.replaceState(null, "", "#/portfolio"); } catch (e) {} }
 render();
 })();
